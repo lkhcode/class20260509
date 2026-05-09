@@ -75,6 +75,8 @@ STRINGS = {
         "t_range": "t range",
         "dt": "dt",
         "explanation": "Explanation",
+        "cont_slider": "Current t",
+        "disc_slider": "Current n",
         "play": "Play",
         "pause": "Pause",
         "step": "Step",
@@ -130,6 +132,8 @@ STRINGS = {
         "t_range": "t 范围",
         "dt": "dt",
         "explanation": "说明",
+        "cont_slider": "当前 t",
+        "disc_slider": "当前 n",
         "play": "播放",
         "pause": "暂停",
         "step": "步进",
@@ -286,6 +290,11 @@ class ContinuousPanel(QtWidgets.QWidget):
         self.play_btn = QtWidgets.QPushButton()
         self.step_btn = QtWidgets.QPushButton()
         self.reset_btn = QtWidgets.QPushButton()
+        self.slider_label = QtWidgets.QLabel()
+        self.slider = QtWidgets.QSlider(QtCore.Qt.Horizontal)
+        self.slider.setEnabled(False)
+        self.slider.setMinimum(0)
+        self.slider.setMaximum(0)
 
         self.info = QtWidgets.QTextEdit()
         self.info.setReadOnly(True)
@@ -330,6 +339,8 @@ class ContinuousPanel(QtWidgets.QWidget):
         control.addWidget(self.play_btn)
         control.addWidget(self.step_btn)
         control.addWidget(self.reset_btn)
+        control.addWidget(self.slider_label)
+        control.addWidget(self.slider)
         control.addWidget(self.label_info)
         control.addWidget(self.info)
         control.addStretch(1)
@@ -362,6 +373,7 @@ class ContinuousPanel(QtWidgets.QWidget):
         self.play_btn.clicked.connect(self._toggle_play)
         self.step_btn.clicked.connect(self._step_once)
         self.reset_btn.clicked.connect(self._reset_anim)
+        self.slider.valueChanged.connect(self._on_slider_change)
 
     def _read_float(self, line_edit, default):
         try:
@@ -426,6 +438,7 @@ class ContinuousPanel(QtWidgets.QWidget):
         self.conv = conv
 
         self.anim_index = 0
+        self._refresh_slider_range()
         self._draw_frame(0)
 
     def _draw_frame(self, idx):
@@ -433,6 +446,10 @@ class ContinuousPanel(QtWidgets.QWidget):
         x = self.x
         h = self.h
         tau = t[idx]
+
+        self.slider.blockSignals(True)
+        self.slider.setValue(idx)
+        self.slider.blockSignals(False)
 
         h_flip = np.interp(-t, t, h, left=0.0, right=0.0)
         h_shift = np.interp(tau - t, t, h, left=0.0, right=0.0)
@@ -486,9 +503,11 @@ class ContinuousPanel(QtWidgets.QWidget):
         if self.timer.isActive():
             self.timer.stop()
             self.play_btn.setText(tr(self.lang, "play"))
+            self.slider.setEnabled(True)
         else:
             self.timer.start(30)
             self.play_btn.setText(tr(self.lang, "pause"))
+            self.slider.setEnabled(False)
 
     def _step_animation(self):
         self.anim_index = (self.anim_index + self.anim_step) % len(self.t)
@@ -501,6 +520,17 @@ class ContinuousPanel(QtWidgets.QWidget):
     def _reset_anim(self):
         self.anim_index = 0
         self._draw_frame(self.anim_index)
+
+    def _refresh_slider_range(self):
+        if hasattr(self, "t"):
+            self.slider.setMinimum(0)
+            self.slider.setMaximum(max(len(self.t) - 1, 0))
+            self.slider.setEnabled(not self.timer.isActive())
+
+    def _on_slider_change(self, value):
+        if not self.timer.isActive() and hasattr(self, "t"):
+            self.anim_index = int(value)
+            self._draw_frame(self.anim_index)
 
     def _set_combo_items(self, combo):
         current = combo.currentData()
@@ -526,12 +556,14 @@ class ContinuousPanel(QtWidgets.QWidget):
         self.label_trange.setText(tr(self.lang, "t_range"))
         self.label_dt.setText(tr(self.lang, "dt"))
         self.label_info.setText(tr(self.lang, "explanation"))
+        self.slider_label.setText(tr(self.lang, "cont_slider"))
         if self.timer.isActive():
             self.play_btn.setText(tr(self.lang, "pause"))
         else:
             self.play_btn.setText(tr(self.lang, "play"))
         self.step_btn.setText(tr(self.lang, "step"))
         self.reset_btn.setText(tr(self.lang, "reset"))
+        self._refresh_slider_range()
         self._set_combo_items(self.sig1_combo)
         self._set_combo_items(self.sig2_combo)
 
@@ -571,6 +603,11 @@ class DiscretePanel(QtWidgets.QWidget):
         self.play_btn = QtWidgets.QPushButton()
         self.step_btn = QtWidgets.QPushButton()
         self.reset_btn = QtWidgets.QPushButton()
+        self.slider_label = QtWidgets.QLabel()
+        self.slider = QtWidgets.QSlider(QtCore.Qt.Horizontal)
+        self.slider.setEnabled(False)
+        self.slider.setMinimum(0)
+        self.slider.setMaximum(0)
 
         self.info = QtWidgets.QTextEdit()
         self.info.setReadOnly(True)
@@ -595,6 +632,8 @@ class DiscretePanel(QtWidgets.QWidget):
         control.addWidget(self.play_btn)
         control.addWidget(self.step_btn)
         control.addWidget(self.reset_btn)
+        control.addWidget(self.slider_label)
+        control.addWidget(self.slider)
         control.addWidget(self.label_info)
         control.addWidget(self.info)
         control.addStretch(1)
@@ -614,6 +653,7 @@ class DiscretePanel(QtWidgets.QWidget):
         self.play_btn.clicked.connect(self._toggle_play)
         self.step_btn.clicked.connect(self._step_once)
         self.reset_btn.clicked.connect(self._reset_anim)
+        self.slider.valueChanged.connect(self._on_slider_change)
 
     def _apply_template_x(self):
         key = self.template_x.currentData()
@@ -659,12 +699,17 @@ class DiscretePanel(QtWidgets.QWidget):
         self.h = h
         self.y = np.convolve(x, h)
         self.anim_index = 0
+        self._refresh_slider_range()
         self._draw_frame(0)
 
     def _draw_frame(self, idx):
         x = self.x
         h = self.h
         y = self.y
+
+        self.slider.blockSignals(True)
+        self.slider.setValue(idx)
+        self.slider.blockSignals(False)
 
         n_x = np.arange(len(x))
         n_h = np.arange(len(h))
@@ -723,21 +768,39 @@ class DiscretePanel(QtWidgets.QWidget):
         if self.timer.isActive():
             self.timer.stop()
             self.play_btn.setText(tr(self.lang, "play"))
+            self.slider.setEnabled(True)
         else:
             self.timer.start(150)
             self.play_btn.setText(tr(self.lang, "pause"))
+            self.slider.setEnabled(False)
 
     def _step_animation(self):
-        self.anim_index = (self.anim_index + self.anim_step) % len(self.y)
-        self._draw_frame(self.anim_index)
+        if self._has_y_data():
+            self.anim_index = (self.anim_index + self.anim_step) % len(self.y)
+            self._draw_frame(self.anim_index)
 
     def _step_once(self):
-        self.anim_index = (self.anim_index + self.anim_step) % len(self.y)
-        self._draw_frame(self.anim_index)
+        if self._has_y_data():
+            self.anim_index = (self.anim_index + self.anim_step) % len(self.y)
+            self._draw_frame(self.anim_index)
 
     def _reset_anim(self):
         self.anim_index = 0
         self._draw_frame(self.anim_index)
+
+    def _refresh_slider_range(self):
+        if self._has_y_data():
+            self.slider.setMinimum(0)
+            self.slider.setMaximum(max(len(self.y) - 1, 0))
+            self.slider.setEnabled(not self.timer.isActive())
+
+    def _on_slider_change(self, value):
+        if not self.timer.isActive() and self._has_y_data():
+            self.anim_index = int(value)
+            self._draw_frame(self.anim_index)
+
+    def _has_y_data(self):
+        return isinstance(getattr(self, "y", None), np.ndarray)
 
     def _set_template_items(self, combo):
         current = combo.currentData()
@@ -761,12 +824,14 @@ class DiscretePanel(QtWidgets.QWidget):
         self.label_h_template.setText(tr(self.lang, "h_template"))
         self.label_h_values.setText(tr(self.lang, "h_values"))
         self.label_info.setText(tr(self.lang, "explanation"))
+        self.slider_label.setText(tr(self.lang, "disc_slider"))
         if self.timer.isActive():
             self.play_btn.setText(tr(self.lang, "pause"))
         else:
             self.play_btn.setText(tr(self.lang, "play"))
         self.step_btn.setText(tr(self.lang, "step"))
         self.reset_btn.setText(tr(self.lang, "reset"))
+        self._refresh_slider_range()
         self._set_template_items(self.template_x)
         self._set_template_items(self.template_h)
 
