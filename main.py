@@ -104,7 +104,8 @@ STRINGS = {
         "tmpl_tri5": "Triangle(5)",
         "tmpl_exp08": "Exp(0.8)",
         "disc_title_1": "Flip and shift for discrete convolution",
-        "disc_title_2": "Convolution output",
+        "disc_title_2": "Pointwise product",
+        "disc_title_3": "Convolution output",
         "disc_info_head": "Discrete convolution",
         "disc_info_eq": "y[n] = sum x[k] h[n-k]",
         "disc_info_n": "Current n = {n}",
@@ -158,7 +159,8 @@ STRINGS = {
         "tmpl_tri5": "三角(5)",
         "tmpl_exp08": "指数(0.8)",
         "disc_title_1": "离散卷积的翻转与平移",
-        "disc_title_2": "卷积输出",
+        "disc_title_2": "逐点相乘",
+        "disc_title_3": "卷积输出",
         "disc_info_head": "离散卷积",
         "disc_info_eq": "y[n] = sum x[k] h[n-k]",
         "disc_info_n": "当前 n = {n}",
@@ -449,14 +451,17 @@ class ContinuousPanel(QtWidgets.QWidget):
         ax1.grid(True, alpha=0.3)
 
         ax2.plot(t, x, label="x(t)")
-        ax2.plot(t, h_flip, label="h(-t)")
+        ax2.plot(t, h_flip, label="h(-t)", linestyle="--", alpha=0.6)
         ax2.plot(t, h_shift, label=f"h({tau:+.2f}-t)")
         ax2.plot(t, product, label="x(t) * h(tau-t)")
+        ax2.fill_between(t, 0.0, product, where=product >= 0.0, color="C2", alpha=0.2)
+        ax2.fill_between(t, 0.0, product, where=product < 0.0, color="C3", alpha=0.2)
         ax2.set_title(tr(self.lang, "cont_title_2"))
         ax2.legend(loc="upper right")
         ax2.grid(True, alpha=0.3)
 
         ax3.plot(t, self.conv, label="y(t) = x * h")
+        ax3.axvline(tau, color="C3", linestyle=":", alpha=0.6)
         ax3.plot([tau], [y_tau], "ro")
         ax3.set_title(tr(self.lang, "cont_title_3"))
         ax3.legend(loc="upper right")
@@ -594,7 +599,7 @@ class DiscretePanel(QtWidgets.QWidget):
         control.addWidget(self.info)
         control.addStretch(1)
 
-        self.canvas = MplCanvas(nrows=2, ncols=1, figsize=(7, 6))
+        self.canvas = MplCanvas(nrows=3, ncols=1, figsize=(7, 7))
         layout.addLayout(control, 2)
         layout.addWidget(self.canvas, 5)
 
@@ -669,9 +674,10 @@ class DiscretePanel(QtWidgets.QWidget):
         shift = idx - (len(h) - 1)
         n_h_shift = n_h + shift
 
-        ax1, ax2 = self.canvas.axes
+        ax1, ax2, ax3 = self.canvas.axes
         ax1.clear()
         ax2.clear()
+        ax3.clear()
 
         ax1.stem(n_x, x, basefmt=" ", linefmt="C0-", markerfmt="C0o", label="x[n]")
         ax1.stem(n_h_shift, h_flip, basefmt=" ", linefmt="C1-", markerfmt="C1s", label="h[-n+k]")
@@ -679,11 +685,24 @@ class DiscretePanel(QtWidgets.QWidget):
         ax1.legend(loc="upper right")
         ax1.grid(True, alpha=0.3)
 
-        ax2.stem(n_y, y, basefmt=" ", linefmt="C2-", markerfmt="C2^", label="y[n]")
-        ax2.plot([idx], [y[idx]], "ro")
+        prod = np.zeros_like(n_x, dtype=float)
+        overlap = np.zeros_like(n_x, dtype=bool)
+        for i, n in enumerate(n_h_shift):
+            if 0 <= n < len(x):
+                prod[n] = x[n] * h_flip[i]
+                overlap[n] = True
+
+        ax2.stem(n_x, prod, basefmt=" ", linefmt="C2-", markerfmt="C2^", label="x[n] * h[n-k]")
+        ax2.plot(n_x[overlap], prod[overlap], "o", color="C2")
         ax2.set_title(tr(self.lang, "disc_title_2"))
         ax2.legend(loc="upper right")
         ax2.grid(True, alpha=0.3)
+
+        ax3.stem(n_y, y, basefmt=" ", linefmt="C3-", markerfmt="C3s", label="y[n]")
+        ax3.plot([idx], [y[idx]], "ro")
+        ax3.set_title(tr(self.lang, "disc_title_3"))
+        ax3.legend(loc="upper right")
+        ax3.grid(True, alpha=0.3)
 
         self.canvas.draw()
 
